@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HomeSense</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --text: #1d2330; --muted: #6b7385; --border: #e3e6ec;
+    --indoor: #e0663a; --outdoor: #3a7be0; --target: #8a93a6; --pressure: #7a5bd6;
+    --ok: #2e9e5b; --warn: #d19a1a; --bad: #d64545;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12151c; --card: #1b1f29; --text: #e7eaf0; --muted: #949cae; --border: #2a303d;
+      --indoor: #f0845c; --outdoor: #6aa0f0; --target: #6f788c; --pressure: #a08bf0;
+      --ok: #4cc17f; --warn: #e6b23c; --bad: #f06a6a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px 16px 40px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+  h1 { font-size: 22px; margin: 0; }
+  h2 { font-size: 14px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+  .pill { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 999px;
+          background: var(--card); border: 1px solid var(--border); font-size: 13px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+  .grid { display: grid; gap: 12px; }
+  .cards { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); margin-bottom: 12px; }
+  .two { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; min-width: 0; }
+  .label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .value { font-size: 30px; font-weight: 650; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .sub { font-size: 13px; color: var(--muted); }
+  .chart { position: relative; height: 260px; }
+  .toolbar { display: flex; justify-content: space-between; align-items: center; margin: 18px 0 10px; }
+  .range button { background: var(--card); color: var(--text); border: 1px solid var(--border); padding: 5px 12px;
+                  border-radius: 8px; cursor: pointer; font: inherit; font-size: 13px; }
+  .range button.on { background: var(--text); color: var(--bg); border-color: var(--text); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  td { padding: 6px 4px; border-top: 1px solid var(--border); vertical-align: top; }
+  td:first-child { color: var(--muted); white-space: nowrap; width: 1%; padding-right: 12px; }
+  .scroll { max-height: 320px; overflow-y: auto; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+  .stats .value { font-size: 22px; }
+  .tag { display: inline-block; padding: 1px 7px; border-radius: 6px; font-size: 12px; font-weight: 600; }
+  .comfy { color: var(--ok); } .hot { color: var(--bad); } .cold { color: var(--outdoor); }
+  code { font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>HomeSense</h1>
+    <span class="pill"><span class="dot" id="statusDot"></span><span id="statusText">Connecting…</span></span>
+  </header>
+
+  <section class="grid cards">
+    <div class="card"><div class="label">Indoor</div><div class="value" id="indoor">--</div><div class="sub" id="comfort">&nbsp;</div></div>
+    <div class="card"><div class="label">Outdoor</div><div class="value" id="outdoor">--</div><div class="sub" id="outdoorAge">&nbsp;</div></div>
+    <div class="card"><div class="label">Target</div><div class="value" id="target">--</div><div class="sub">set with the knob</div></div>
+    <div class="card"><div class="label">Pressure</div><div class="value" id="pressure">--</div><div class="sub">hPa</div></div>
+    <div class="card"><div class="label">Weather heads-up</div><div class="value" style="font-size:18px" id="wx">--</div><div class="sub" id="forecast">&nbsp;</div></div>
+  </section>
+
+  <div class="toolbar">
+    <h2 style="margin:0">History</h2>
+    <div class="range" id="range">
+      <button data-h="6">6 h</button><button data-h="24" class="on">24 h</button><button data-h="168">7 days</button>
+    </div>
+  </div>
+  <section class="grid two">
+    <div class="card"><h2>Temperature (°F)</h2><div class="chart"><canvas id="tempChart"></canvas></div></div>
+    <div class="card"><h2>Pressure (hPa)</h2><div class="chart"><canvas id="pressChart"></canvas></div></div>
+  </section>
+
+  <section class="grid two" style="margin-top:12px">
+    <div class="card">
+      <h2>Alerts &amp; events</h2>
+      <div class="scroll"><table id="events"></table></div>
+    </div>
+    <div class="card">
+      <h2>Device health</h2>
+      <div class="stats">
+        <div><div class="label">Received</div><div class="value" id="received">--</div></div>
+        <div><div class="label">Missing</div><div class="value" id="missing">--</div></div>
+        <div><div class="label">Coverage</div><div class="value" id="coverage">--</div></div>
+      </div>
+      <table id="healthTable"></table>
+      <h2 style="margin-top:14px">Gaps over 2.5 min</h2>
+      <div class="scroll" style="max-height:160px"><table id="gaps"></table></div>
+    </div>
+  </section>
+</main>
+
+<script>
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+let hours = 24, readings = [], outdoor = [], summary = null;
+
+const fmtTime = (ts) => new Date(ts * 1000).toLocaleString([], hours > 24
+  ? { weekday: "short", hour: "numeric", minute: "2-digit" } : { hour: "numeric", minute: "2-digit" });
+const ago = (ts) => {
+  const s = Math.max(0, Math.round(Date.now() / 1000 - ts));
+  return s < 90 ? `${s}s ago` : s < 5400 ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 3600)} h ago`;
+};
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function makeChart(id, datasets) {
+  Chart.defaults.color = css("--muted");
+  Chart.defaults.borderColor = css("--border");
+  return new Chart(document.getElementById(id), {
+    type: "line",
+    data: { datasets },
+    options: {
+      animation: false, maintainAspectRatio: false, parsing: false, normalized: true,
+      interaction: { mode: "nearest", axis: "x", intersect: false },
+      elements: { point: { radius: 0 }, line: { borderWidth: 2, tension: 0.2 } },
+      scales: { x: { type: "linear", ticks: { maxTicksLimit: 7, callback: (v) => fmtTime(v / 1000) } } },
+      plugins: {
+        legend: { labels: { boxWidth: 12 } },
+        tooltip: { callbacks: { title: (items) => fmtTime(items[0].parsed.x / 1000) } },
+      },
+    },
+  });
+}
+const tempChart = makeChart("tempChart", [
+  { label: "Indoor", borderColor: css("--indoor"), data: [], spanGaps: 180000 },
+  { label: "Outdoor", borderColor: css("--outdoor"), backgroundColor: css("--outdoor"), pointRadius: 2, data: [], spanGaps: 1800000 },
+  { label: "Target", borderColor: css("--target"), borderDash: [5, 4], borderWidth: 1.5, data: [], spanGaps: 180000, stepped: true },
+]);
+const pressChart = makeChart("pressChart", [
+  { label: "Pressure", borderColor: css("--pressure"), data: [], spanGaps: 180000 },
+]);
+
+function drawCharts() {
+  const pt = (key) => readings.filter((r) => r[key] != null).map((r) => ({ x: r.ts * 1000, y: r[key] }));
+  tempChart.data.datasets[0].data = pt("t_in_f");
+  tempChart.data.datasets[1].data = outdoor.map((o) => ({ x: o.ts * 1000, y: o.temp_f }));
+  tempChart.data.datasets[2].data = pt("target_f");
+  pressChart.data.datasets[0].data = pt("p_hpa");
+  tempChart.update(); pressChart.update();
+}
+
+function showLatest(r) {
+  if (!r) return;
+  document.getElementById("indoor").textContent = r.t_in_f != null ? `${r.t_in_f.toFixed(1)}°` : "ERR";
+  document.getElementById("target").textContent = `${r.target_f.toFixed(0)}°`;
+  document.getElementById("pressure").textContent = r.p_hpa != null ? r.p_hpa.toFixed(1) : "--";
+  const label = r.alert ? `ALERT: too ${r.comfort}` : r.comfort === "comfy" ? "Comfortable" : `Too ${r.comfort}`;
+  document.getElementById("comfort").innerHTML = `<span class="${esc(r.comfort)}">${esc(label)}</span>`;
+}
+
+function showWeather(w) {
+  if (!w) return;
+  document.getElementById("outdoor").textContent = `${w.out_f.toFixed(1)}°`;
+  document.getElementById("outdoorAge").textContent = `Open-Meteo, ${ago(w.fetched)}`;
+  document.getElementById("wx").textContent = w.wx || "Nothing extreme";
+  const hi = Math.max(...w.forecast.map((f) => f.temp_f)), lo = Math.min(...w.forecast.map((f) => f.temp_f));
+  document.getElementById("forecast").textContent = `next 6 h: ${lo.toFixed(0)}–${hi.toFixed(0)}°F`;
+}
+
+function showStatus() {
+  if (!summary) return;
+  const last = summary.latest?.recv_ts;
+  const offline = summary.status?.event === "offline" || !last || Date.now() / 1000 - last > 180;
+  document.getElementById("statusDot").style.background = css(offline ? "--bad" : "--ok");
+  document.getElementById("statusText").textContent =
+    `${offline ? "Offline" : "Online"} · last reading ${last ? ago(last) : "never"}`;
+}
+
+function showHealth() {
+  const h = summary.health, l = summary.latest || {};
+  document.getElementById("received").textContent = h.received;
+  document.getElementById("missing").textContent = h.missing;
+  document.getElementById("coverage").textContent = h.coverage == null ? "--" : `${(h.coverage * 100).toFixed(1)}%`;
+  const rows = [
+    ["Wi-Fi signal", l.rssi != null ? `${l.rssi} dBm` : "--"],
+    ["Boots in range", h.boots],
+    ["Current boot / seq", l.boot != null ? `#${l.boot} / ${l.seq}` : "--"],
+    ["Offline queue", l.q ?? "--"],
+    ["Dropped (queue full)", l.dropped ?? "--"],
+    ["Wi-Fi stack resets", l.wifi_resets ?? "--"],
+    ["Free memory", l.heap != null ? `${Math.round(l.heap / 1024)} KB` : "--"],
+  ];
+  document.getElementById("healthTable").innerHTML = rows.map(([k, v]) => `<tr><td>${k}</td><td>${esc(v)}</td></tr>`).join("");
+  document.getElementById("gaps").innerHTML = h.gaps.length
+    ? h.gaps.map((g) => `<tr><td>${fmtTime(g.from)}</td><td>${g.minutes} min (until ${fmtTime(g.to)})</td></tr>`).join("")
+    : `<tr><td colspan="2">No gaps in this range</td></tr>`;
+}
+
+const EVENT_LABELS = {
+  alert_on: "Alert on", alert_off: "Alert cleared", rapid_change: "Rapid change", snooze: "Buzzer snoozed",
+  boot: "Device booted", mqtt_connected: "Device connected", online: "Online", offline: "Offline",
+  weather_headsup: "Weather heads-up", weather_error: "Weather fetch failed", server_start: "Server started",
+  bad_signature: "Rejected unsigned/forged message",
+};
+function eventRow(e) {
+  const d = e.detail || {};
+  const parts = Object.entries(d).filter(([k]) => !["boot", "up", "lat", "lon"].includes(k)).map(([k, v]) => `${k}: ${v}`);
+  const color = /alert_on|rapid|offline|bad_sig|error/.test(e.event) ? "var(--bad)" : /alert_off|online|connected/.test(e.event) ? "var(--ok)" : "inherit";
+  return `<tr><td>${fmtTime(e.ts)}</td><td><span style="color:${color};font-weight:600">${esc(EVENT_LABELS[e.event] || e.event)}</span>` +
+         `${parts.length ? `<br><code>${esc(parts.join(", "))}</code>` : ""}</td></tr>`;
+}
+
+async function getJson(p) { const r = await fetch(p); return r.json(); }
+async function loadAll() {
+  [readings, outdoor, summary] = await Promise.all([
+    getJson(`/api/readings?hours=${hours}`), getJson(`/api/outdoor?hours=${hours}`), getJson(`/api/summary?hours=${hours}`),
+  ]);
+  const events = await getJson("/api/events");
+  drawCharts(); showLatest(summary.latest); showWeather(summary.weather); showStatus(); showHealth();
+  document.getElementById("events").innerHTML = events.map(eventRow).join("");
+}
+
+document.getElementById("range").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  document.querySelectorAll("#range button").forEach((x) => x.classList.toggle("on", x === b));
+  hours = Number(b.dataset.h);
+  loadAll();
+});
+
+const stream = new EventSource("/api/stream");
+stream.addEventListener("reading", (m) => {
+  const r = JSON.parse(m.data);
+  readings.push(r);
+  drawCharts(); showLatest(r);
+  getJson(`/api/summary?hours=${hours}`).then((s) => { summary = s; showStatus(); showHealth(); });
+});
+stream.addEventListener("weather", (m) => {
+  const w = JSON.parse(m.data);
+  outdoor.push({ ts: w.fetched, temp_f: w.out_f });
+  showWeather(w); drawCharts();
+});
+stream.addEventListener("event", (m) => {
+  const table = document.getElementById("events");
+  table.insertAdjacentHTML("afterbegin", eventRow(JSON.parse(m.data)));
+  getJson(`/api/summary?hours=${hours}`).then((s) => { summary = s; showStatus(); });
+});
+setInterval(showStatus, 10000);
+loadAll();
+</script>
+</body>
+</html>

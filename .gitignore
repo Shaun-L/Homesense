@@ -1,0 +1,49 @@
+# PlatformIO / firmware build
+.pio/
+.cache/
+compile_commands.json
+
+# macOS
+.DS_Store
+
+# VS Code / Cursor generated
+.vscode/.browse.c_cpp.db*
+.vscode/c_cpp_properties.json
+.vscode/launch.json
+.vscode/ipch
+
+# Device credentials (copy from include/secrets.example.h)
+include/secrets.h
+**/secrets.h
+
+# Server credentials (copy from server/.env.example)
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# Keys, certs, and common credential filenames
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.kdbx
+id_rsa
+id_ed25519
+credentials.json
+**/secrets.json
+
+# Node
+node_modules/
+
+# Local SQLite / runtime data
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+server/homesense.db*
