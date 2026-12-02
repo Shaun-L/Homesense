@@ -116,7 +116,7 @@ function makeChart(id, datasets) {
     data: { datasets },
     options: {
       animation: false, maintainAspectRatio: false, parsing: false, normalized: true,
-      interaction: { mode: "nearest", axis: "x", intersect: false },
+      interaction: { mode: "index", intersect: false },   // hover shows every line at the same time
       elements: { point: { radius: 0 }, line: { borderWidth: 2, tension: 0.2 } },
       scales: { x: { type: "linear", ticks: { maxTicksLimit: 7, callback: (v) => fmtTime(v / 1000) } } },
       plugins: {
@@ -127,20 +127,42 @@ function makeChart(id, datasets) {
   });
 }
 const tempChart = makeChart("tempChart", [
-  { label: "Indoor", borderColor: css("--indoor"), data: [], spanGaps: 180000 },
-  { label: "Outdoor", borderColor: css("--outdoor"), backgroundColor: css("--outdoor"), pointRadius: 2, data: [], spanGaps: 1800000 },
-  { label: "Target", borderColor: css("--target"), borderDash: [5, 4], borderWidth: 1.5, data: [], spanGaps: 180000, stepped: true },
+  { label: "Indoor", borderColor: css("--indoor"), data: [] },
+  { label: "Outdoor", borderColor: css("--outdoor"), data: [] },
+  { label: "Target", borderColor: css("--target"), borderDash: [5, 4], borderWidth: 1.5, data: [], stepped: true },
 ]);
 const pressChart = makeChart("pressChart", [
-  { label: "Pressure", borderColor: css("--pressure"), data: [], spanGaps: 180000 },
+  { label: "Pressure", borderColor: css("--pressure"), data: [] },
 ]);
+tempChart.options.plugins.tooltip.callbacks.label = (c) => `${c.dataset.label}: ${c.parsed.y == null ? "--" : c.parsed.y.toFixed(1) + "°F"}`;
 
+const GAP_S = 180;          // no reading for 3 min = device offline: break the lines there
+const OUTDOOR_MAX_AGE_S = 3600;
+
+// Put indoor, outdoor and target on the same time steps (one per reading).
+// Outdoor only updates every 15 min, so each reading uses the latest weather value at that moment.
 function drawCharts() {
-  const pt = (key) => readings.filter((r) => r[key] != null).map((r) => ({ x: r.ts * 1000, y: r[key] }));
-  tempChart.data.datasets[0].data = pt("t_in_f");
-  tempChart.data.datasets[1].data = outdoor.map((o) => ({ x: o.ts * 1000, y: o.temp_f }));
-  tempChart.data.datasets[2].data = pt("target_f");
-  pressChart.data.datasets[0].data = pt("p_hpa");
+  const rows = [...readings].sort((a, b) => a.ts - b.ts);
+  const weather = [...outdoor].sort((a, b) => a.ts - b.ts);
+  const series = { t_in_f: [], out: [], target_f: [], p_hpa: [] };
+  let w = 0, prev = null;
+  for (const r of rows) {
+    const x = r.ts * 1000;
+    if (prev != null && r.ts - prev > GAP_S) {
+      for (const k in series) series[k].push({ x: (prev + 1) * 1000, y: null });
+    }
+    while (w + 1 < weather.length && weather[w + 1].ts <= r.ts) w++;
+    const o = weather[w] && weather[w].ts <= r.ts && r.ts - weather[w].ts <= OUTDOOR_MAX_AGE_S ? weather[w].temp_f : null;
+    series.t_in_f.push({ x, y: r.t_in_f });
+    series.out.push({ x, y: o });
+    series.target_f.push({ x, y: r.target_f });
+    series.p_hpa.push({ x, y: r.p_hpa });
+    prev = r.ts;
+  }
+  tempChart.data.datasets[0].data = series.t_in_f;
+  tempChart.data.datasets[1].data = series.out;
+  tempChart.data.datasets[2].data = series.target_f;
+  pressChart.data.datasets[0].data = series.p_hpa;
   tempChart.update(); pressChart.update();
 }
 
