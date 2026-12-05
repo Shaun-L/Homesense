@@ -30,8 +30,8 @@ BMP280 + knob + buttons → ESP32 (face, LEDs, buzzer) ⇄ MQTT broker ⇄ Node.
 ### 1. Clone and install
 
 ```bash
-git clone https://github.com/Shaun-L/iot-lab.git
-cd iot-lab/server
+git clone https://github.com/Shaun-L/Homesense.git
+cd Homesense/server
 npm install
 ```
 
